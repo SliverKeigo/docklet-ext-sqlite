@@ -1,0 +1,10 @@
+{
+  "id": "sqlite",
+  "kind": "sqlite",
+  "name": "SQLite",
+  "description": "SQLite 3 本地数据库（内置 SQLite 引擎，无需额外依赖）",
+  "version": "0.1.0",
+  "apiVersion": "0.1.2",
+  "executable": "docklet-driver-sqlite",
+  "settings": []
+}

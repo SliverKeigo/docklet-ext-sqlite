@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: darwin-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            native: true
+          - platform: darwin-x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            native: false
+          - platform: linux-x64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            native: true
+          - platform: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            native: true
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: matrix.native
+        run: cargo test --target ${{ matrix.target }}
+      - run: cargo build --release --target ${{ matrix.target }} --bin docklet-driver-sqlite
+      - name: Package
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p dist/sqlite packages
+          exe="docklet-driver-sqlite"
+          [ -f "target/${{ matrix.target }}/release/${exe}.exe" ] && exe="${exe}.exe"
+          cp "target/${{ matrix.target }}/release/$exe" "dist/sqlite/$exe"
+          cp manifest.json dist/sqlite/
+          tar -czf "packages/docklet-driver-sqlite-$version-${{ matrix.platform }}.tar.gz" -C dist/sqlite .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}
+          path: packages/*.tar.gz
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - run: python3 scripts/driver_entry.py "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" packages/*.tar.gz > driver.json
+      - run: cat driver.json
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" packages/*.tar.gz driver.json --title "$GITHUB_REF_NAME" \
+            --notes "SQLite driver for Docklet $GITHUB_REF_NAME. Bundled SQLite 3, zero external dependencies."
