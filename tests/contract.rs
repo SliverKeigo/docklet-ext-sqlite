@@ -24,6 +24,7 @@ fn rejects_non_sqlite_config_and_unknown_connection() {
         port: 5432,
         database: "app".into(),
         user: "u".into(),
+        ssl_mode: None,
     };
     assert!(matches!(
         block_on(driver.connect(bad, None)),
